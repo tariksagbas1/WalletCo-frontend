@@ -959,6 +959,7 @@ export type Database = {
           brand_logo_url: string | null
           brand_primary_color: string | null
           brand_secondary_color: string | null
+          brand_text_color: string | null
           created_at: string
           created_by: string | null
           description: string | null
@@ -977,6 +978,7 @@ export type Database = {
           brand_logo_url?: string | null
           brand_primary_color?: string | null
           brand_secondary_color?: string | null
+          brand_text_color?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null
@@ -995,6 +997,7 @@ export type Database = {
           brand_logo_url?: string | null
           brand_primary_color?: string | null
           brand_secondary_color?: string | null
+          brand_text_color?: string | null
           created_at?: string
           created_by?: string | null
           description?: string | null

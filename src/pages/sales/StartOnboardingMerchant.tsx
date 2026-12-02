@@ -13,6 +13,7 @@ import { toast } from "@/hooks/use-toast";
 import { Loader2, Plus, Trash2, Upload, Store, Users, Stamp } from "lucide-react";
 import walletcoLogo from "@/assets/walletco-logo.png";
 import walletcoQr from "@/assets/walletco-qr.png";
+import { WalletPreview, specialProgramStripUrl } from "@/components/programs/WalletPreview";
 
 const MAX_LOGO_BYTES = 1 * 1024 * 1024; // 1 MB
 
@@ -35,6 +36,7 @@ const programSchema = z.object({
   reward_label: z.string().trim().min(2, "Ödül başlığı gerekli"),
   primary: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli birincil renk girin"),
   secondary: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli ikincil renk girin"),
+  text: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli yazı rengi girin"),
 });
 
 interface StaffRow {
@@ -60,86 +62,6 @@ function fileToBase64(file: File): Promise<string> {
     reader.onerror = reject;
     reader.readAsDataURL(file);
   });
-}
-
-function previewStampCount(threshold: number): number {
-  return Math.round(threshold * 0.7);
-}
-
-function stripImageFile(stampCount: number): string {
-  return `${String(stampCount).padStart(2, "0")}@2x.png`;
-}
-
-function WalletPreview({
-  logoSrc,
-  businessName,
-  primary,
-  secondary,
-  threshold,
-  qrSrc,
-  stripSrc,
-}: {
-  logoSrc: string;
-  businessName: string;
-  primary: string;
-  secondary: string;
-  threshold: number;
-  qrSrc: string;
-  stripSrc: string | null;
-}) {
-  const [stripFailed, setStripFailed] = useState(false);
-  useEffect(() => {
-    setStripFailed(false);
-  }, [stripSrc]);
-
-  return (
-    <div
-      className="mx-auto flex aspect-[3/4] w-full max-w-[320px] flex-col rounded-3xl p-5 shadow-lg"
-      style={{ backgroundColor: primary }}
-    >
-      <div className="flex items-center gap-3">
-        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl bg-white/95">
-          <img src={logoSrc} alt="" className="h-full w-full object-contain" />
-        </div>
-        <div className="min-w-0 truncate text-base font-semibold text-white">{businessName}</div>
-      </div>
-
-      {/* Loyalty strip image for the selected special program (empty when none). */}
-      {stripSrc && !stripFailed ? (
-        <div className="flex flex-1 items-center justify-center py-3">
-          <img
-            src={stripSrc}
-            alt=""
-            className="max-h-full w-full rounded-md object-contain"
-            onError={() => setStripFailed(true)}
-          />
-        </div>
-      ) : (
-        <div className="flex-1" />
-      )}
-
-      <div className="flex items-end justify-between">
-        <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: secondary }}>
-            Üye
-          </div>
-          <div className="mt-1 truncate text-base font-semibold text-white">İsim Soyisim</div>
-        </div>
-        <div className="shrink-0 text-right">
-          <div className="text-[10px] font-semibold uppercase tracking-widest" style={{ color: secondary }}>
-            Damga
-          </div>
-          <div className="mt-1 text-base font-semibold text-white">{previewStampCount(threshold)}/{threshold}</div>
-        </div>
-      </div>
-
-      <div className="mt-6 flex justify-center">
-        <div className="rounded-lg bg-white p-1.5">
-          <img src={qrSrc} alt="QR" className="h-32 w-32" />
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export default function StartOnboardingMerchant() {
@@ -168,6 +90,7 @@ export default function StartOnboardingMerchant() {
     reset_after_redeem: true,
     primary: "#3b2415",
     secondary: "#d6803a",
+    text: "#ffffff",
   });
 
   const [loading, setLoading] = useState(false);
@@ -199,10 +122,7 @@ export default function StartOnboardingMerchant() {
     if (value === "none") {
       setStripUrl(null);
     } else if (sp) {
-      const { data } = supabase.storage
-        .from("special-program-strips")
-        .getPublicUrl(`${value}/${stripImageFile(previewStampCount(sp.stamp_threshold))}`);
-      setStripUrl(data?.publicUrl ?? null);
+      setStripUrl(specialProgramStripUrl(value, sp.stamp_threshold));
     } else {
       setStripUrl(null);
     }
@@ -289,6 +209,7 @@ export default function StartOnboardingMerchant() {
           cooldown_minutes: 0,
           primary_color: program.primary,
           secondary_color: program.secondary,
+          text_color: program.text,
           special_program_id: specialProgramId === "none" ? null : specialProgramId,
         },
         logo,
@@ -455,7 +376,7 @@ export default function StartOnboardingMerchant() {
               Bir özel program seçilirse damga eşiği otomatik güncellenir.
             </p>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1.5">
               <Label>Birincil renk</Label>
               <div className="flex gap-2">
@@ -468,6 +389,13 @@ export default function StartOnboardingMerchant() {
               <div className="flex gap-2">
                 <Input type="color" value={program.secondary} onChange={(e) => setProgram({ ...program, secondary: e.target.value })} className="h-10 w-14 cursor-pointer p-1" />
                 <Input value={program.secondary} onChange={(e) => setProgram({ ...program, secondary: e.target.value })} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>Yazı rengi</Label>
+              <div className="flex gap-2">
+                <Input type="color" value={program.text} onChange={(e) => setProgram({ ...program, text: e.target.value })} className="h-10 w-14 cursor-pointer p-1" />
+                <Input value={program.text} onChange={(e) => setProgram({ ...program, text: e.target.value })} />
               </div>
             </div>
           </div>
@@ -489,6 +417,7 @@ export default function StartOnboardingMerchant() {
           businessName={name || "İşletme Adı"}
           primary={program.primary}
           secondary={program.secondary}
+          textColor={program.text}
           threshold={program.threshold}
           qrSrc={walletcoQr}
           stripSrc={stripUrl}

@@ -7,11 +7,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
-import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/hooks/use-toast";
 import { ArrowLeft, Loader2, Save } from "lucide-react";
+import walletcoLogo from "@/assets/walletco-logo.png";
+import walletcoQr from "@/assets/walletco-qr.png";
+import {
+  WalletPreview,
+  specialProgramStripUrl,
+} from "@/components/programs/WalletPreview";
 
 const slugify = (s: string) =>
   s
@@ -26,19 +37,19 @@ const slugify = (s: string) =>
     .replace(/(^-|-$)/g, "")
     .slice(0, 60);
 
+const HEX = /^#[0-9a-fA-F]{6}$/;
+
 const schema = z.object({
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(500).optional(),
   threshold: z.number().int().min(2).max(50),
   reward_label: z.string().trim().min(2).max(80),
   primary: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli bir HEX renk girin"),
-  secondary: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli bir HEX renk girin"),
+  secondary: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Geçerli bir HEX renk girin"),
+  text: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli bir HEX renk girin"),
 });
-
-interface Loc {
-  id: string;
-  name: string;
-}
 
 export default function ProgramEditor() {
   const { id } = useParams<{ id: string }>();
@@ -47,8 +58,7 @@ export default function ProgramEditor() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
-  const [locations, setLocations] = useState<Loc[]>([]);
-  const [selectedLocs, setSelectedLocs] = useState<string[]>([]);
+  const [specialProgramId, setSpecialProgramId] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     name: "",
@@ -59,22 +69,16 @@ export default function ProgramEditor() {
     reset_after_redeem: true,
     primary: "#3b2415",
     secondary: "#d6803a",
+    text: "#ffffff",
   });
 
   useEffect(() => {
     if (!merchant) return;
     (async () => {
-      const { data: locs } = await supabase
-        .from("locations")
-        .select("id,name")
-        .eq("merchant_id", merchant.id)
-        .order("name");
-      setLocations(locs ?? []);
-
       if (!isNew && id) {
         const { data: prog } = await supabase
           .from("programs")
-          .select("*, program_rules(*), program_locations(location_id)")
+          .select("*, program_rules(*)")
           .eq("id", id)
           .maybeSingle();
         if (prog) {
@@ -88,8 +92,9 @@ export default function ProgramEditor() {
             reset_after_redeem: rule.reset_after_redeem ?? true,
             primary: prog.brand_primary_color ?? "#3b2415",
             secondary: prog.brand_secondary_color ?? "#d6803a",
+            text: prog.brand_text_color ?? "#ffffff",
           });
-          setSelectedLocs((prog.program_locations ?? []).map((pl: any) => pl.location_id));
+          setSpecialProgramId((prog as any).special_program_id ?? null);
         }
         setLoading(false);
       }
@@ -99,14 +104,20 @@ export default function ProgramEditor() {
   const handleSave = async () => {
     const parsed = schema.safeParse(form);
     if (!parsed.success) {
-      toast({ title: "Hata", description: parsed.error.issues[0].message, variant: "destructive" });
+      toast({
+        title: "Hata",
+        description: parsed.error.issues[0].message,
+        variant: "destructive",
+      });
       return;
     }
     if (!merchant) return;
     setSaving(true);
     try {
       const baseSlug = slugify(form.name) || "program";
-      const slug = isNew ? `${baseSlug}-${Math.random().toString(36).slice(2, 6)}` : undefined;
+      const slug = isNew
+        ? `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`
+        : undefined;
 
       const programPayload: any = {
         merchant_id: merchant.id,
@@ -116,6 +127,7 @@ export default function ProgramEditor() {
         program_type: "stamp",
         brand_primary_color: form.primary,
         brand_secondary_color: form.secondary,
+        brand_text_color: form.text,
       };
       if (slug) programPayload.slug = slug;
 
@@ -129,7 +141,10 @@ export default function ProgramEditor() {
         if (error) throw error;
         programId = data.id;
       } else {
-        const { error } = await supabase.from("programs").update(programPayload).eq("id", id!);
+        const { error } = await supabase
+          .from("programs")
+          .update(programPayload)
+          .eq("id", id!);
         if (error) throw error;
       }
 
@@ -149,19 +164,18 @@ export default function ProgramEditor() {
         .eq("rule_type", "stamp")
         .maybeSingle();
       if (existingRule) {
-        await supabase.from("program_rules").update({ rule_json: ruleJson }).eq("id", existingRule.id);
+        await supabase
+          .from("program_rules")
+          .update({ rule_json: ruleJson })
+          .eq("id", existingRule.id);
       } else {
         await supabase
           .from("program_rules")
-          .insert({ program_id: programId!, rule_type: "stamp", rule_json: ruleJson });
-      }
-
-      // Reset program_locations
-      await supabase.from("program_locations").delete().eq("program_id", programId!);
-      if (selectedLocs.length > 0) {
-        await supabase
-          .from("program_locations")
-          .insert(selectedLocs.map((lid) => ({ program_id: programId!, location_id: lid })));
+          .insert({
+            program_id: programId!,
+            rule_type: "stamp",
+            rule_json: ruleJson,
+          });
       }
 
       // Default reward definition
@@ -188,7 +202,11 @@ export default function ProgramEditor() {
       toast({ title: "Kaydedildi" });
       navigate(`/dashboard/programs/${programId}`);
     } catch (err: any) {
-      toast({ title: "Hata", description: err.message, variant: "destructive" });
+      toast({
+        title: "Hata",
+        description: err.message,
+        variant: "destructive",
+      });
     } finally {
       setSaving(false);
     }
@@ -203,165 +221,221 @@ export default function ProgramEditor() {
   }
 
   return (
-    <div className="container max-w-4xl px-4 py-8 md:py-12">
+    <div className="container max-w-6xl px-4 py-8 md:py-12">
       <Button variant="ghost" size="sm" asChild className="mb-4">
         <Link to="/dashboard/programs">
           <ArrowLeft className="h-4 w-4" /> Programlar
         </Link>
       </Button>
       <div className="mb-8">
-        <h1 className="text-3xl font-semibold">{isNew ? "Yeni Damga Kartı" : "Programı Düzenle"}</h1>
-        <p className="mt-1 text-muted-foreground">Müşterilerinize sunacağınız sadakat kuralını tanımlayın.</p>
+        <h1 className="text-3xl font-semibold">
+          {isNew ? "Yeni Damga Kartı" : "Programı Düzenle"}
+        </h1>
+        <p className="mt-1 text-muted-foreground">
+          Müşterilerinize sunacağınız sadakat kuralını tanımlayın.
+        </p>
       </div>
 
-      <div className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle>Temel bilgiler</CardTitle>
-            <CardDescription>Programın görünür ismi ve açıklaması.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label>Program adı *</Label>
-              <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Sadık Kahveseverler" />
-            </div>
-            <div className="space-y-2">
-              <Label>Açıklama</Label>
-              <Textarea
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-                placeholder="Her kahveden 1 damga, 5 damga = 1 bedava kahve."
-                rows={2}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label>Şartlar metni</Label>
-              <Textarea
-                value={form.terms_text}
-                onChange={(e) => setForm({ ...form, terms_text: e.target.value })}
-                placeholder="Promosyon süresince geçerlidir. Nakit değeri yoktur."
-                rows={3}
-              />
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Damga kuralı</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-8">
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Temel bilgiler</CardTitle>
+              <CardDescription>
+                Programın görünür ismi ve açıklaması.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
               <div className="space-y-2">
-                <Label>Damga eşiği *</Label>
-                {isNew ? (
-                  <Input
-                    type="number"
-                    min={2}
-                    max={50}
-                    value={form.threshold}
-                    onChange={(e) => setForm({ ...form, threshold: parseInt(e.target.value) || 0 })}
-                  />
-                ) : (
-                  <p className="flex h-10 items-center text-sm font-medium">{form.threshold}</p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label>Ödül başlığı *</Label>
+                <Label>Program adı *</Label>
                 <Input
-                  value={form.reward_label}
-                  onChange={(e) => setForm({ ...form, reward_label: e.target.value })}
-                  placeholder="Bedava Kahve"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="Sadık Kahveseverler"
                 />
               </div>
-            </div>
-            <div className="flex items-center justify-between rounded-lg border border-border p-3">
-              <div>
-                <div className="text-sm font-medium">Ödül sonrası sıfırla</div>
-                <div className="text-xs text-muted-foreground">
-                  Ödül kullanıldıktan sonra damga sayacı sıfırlanır.
-                </div>
+              <div className="space-y-2">
+                <Label>Açıklama</Label>
+                <Textarea
+                  value={form.description}
+                  onChange={(e) =>
+                    setForm({ ...form, description: e.target.value })
+                  }
+                  placeholder="Her kahveden 1 damga, 5 damga = 1 bedava kahve."
+                  rows={2}
+                />
               </div>
-              <Switch
-                checked={form.reset_after_redeem}
-                onCheckedChange={(v) => setForm({ ...form, reset_after_redeem: v })}
-              />
-            </div>
-          </CardContent>
-        </Card>
+              <div className="space-y-2">
+                <Label>Şartlar metni</Label>
+                <Textarea
+                  value={form.terms_text}
+                  onChange={(e) =>
+                    setForm({ ...form, terms_text: e.target.value })
+                  }
+                  placeholder="Promosyon süresince geçerlidir. Nakit değeri yoktur."
+                  rows={3}
+                />
+              </div>
+            </CardContent>
+          </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Marka renkleri</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Birincil renk</Label>
-                <div className="flex gap-2">
-                  <Input
-                    type="color"
-                    value={form.primary}
-                    onChange={(e) => setForm({ ...form, primary: e.target.value })}
-                    className="h-10 w-16 cursor-pointer p-1"
-                  />
-                  <Input value={form.primary} onChange={(e) => setForm({ ...form, primary: e.target.value })} />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label>İkincil renk</Label>
-                <div className="flex gap-2">
-                  <Input
-                    type="color"
-                    value={form.secondary}
-                    onChange={(e) => setForm({ ...form, secondary: e.target.value })}
-                    className="h-10 w-16 cursor-pointer p-1"
-                  />
-                  <Input
-                    value={form.secondary}
-                    onChange={(e) => setForm({ ...form, secondary: e.target.value })}
-                  />
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Geçerli şubeler</CardTitle>
-            <CardDescription>Boş bırakırsanız tüm şubelerde geçerli olur.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {locations.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Henüz şube yok. Önce <Link to="/dashboard/locations" className="text-primary underline">şube</Link> ekleyin.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {locations.map((l) => (
-                  <label key={l.id} className="flex cursor-pointer items-center gap-3 rounded-md p-2 hover:bg-muted">
-                    <Checkbox
-                      checked={selectedLocs.includes(l.id)}
-                      onCheckedChange={(checked) => {
-                        if (checked) setSelectedLocs([...selectedLocs, l.id]);
-                        else setSelectedLocs(selectedLocs.filter((x) => x !== l.id));
-                      }}
+          <Card>
+            <CardHeader>
+              <CardTitle>Damga kuralı</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Damga eşiği *</Label>
+                  {isNew ? (
+                    <Input
+                      type="number"
+                      min={2}
+                      max={50}
+                      value={form.threshold}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          threshold: parseInt(e.target.value) || 0,
+                        })
+                      }
                     />
-                    <span className="text-sm">{l.name}</span>
-                  </label>
-                ))}
+                  ) : (
+                    <p className="flex h-10 items-center text-sm font-medium">
+                      {form.threshold}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  <Label>Ödül başlığı *</Label>
+                  <Input
+                    value={form.reward_label}
+                    onChange={(e) =>
+                      setForm({ ...form, reward_label: e.target.value })
+                    }
+                    placeholder="Bedava Kahve"
+                  />
+                </div>
               </div>
-            )}
-          </CardContent>
-        </Card>
+              <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                <div>
+                  <div className="text-sm font-medium">
+                    Ödül sonrası sıfırla
+                  </div>
+                  <div className="text-xs text-muted-foreground">
+                    Ödül kullanıldıktan sonra damga sayacı sıfırlanır.
+                  </div>
+                </div>
+                <Switch
+                  checked={form.reset_after_redeem}
+                  onCheckedChange={(v) =>
+                    setForm({ ...form, reset_after_redeem: v })
+                  }
+                />
+              </div>
+            </CardContent>
+          </Card>
 
-        <div className="flex justify-end gap-3">
+          <Card>
+            <CardHeader>
+              <CardTitle>Marka renkleri</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <Label>Birincil renk</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="color"
+                      value={form.primary}
+                      onChange={(e) =>
+                        setForm({ ...form, primary: e.target.value })
+                      }
+                      className="h-10 w-16 cursor-pointer p-1"
+                    />
+                    <Input
+                      value={form.primary}
+                      onChange={(e) =>
+                        setForm({ ...form, primary: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>İkincil renk</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="color"
+                      value={form.secondary}
+                      onChange={(e) =>
+                        setForm({ ...form, secondary: e.target.value })
+                      }
+                      className="h-10 w-16 cursor-pointer p-1"
+                    />
+                    <Input
+                      value={form.secondary}
+                      onChange={(e) =>
+                        setForm({ ...form, secondary: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Yazı rengi</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="color"
+                      value={form.text}
+                      onChange={(e) =>
+                        setForm({ ...form, text: e.target.value })
+                      }
+                      className="h-10 w-16 cursor-pointer p-1"
+                    />
+                    <Input
+                      value={form.text}
+                      onChange={(e) =>
+                        setForm({ ...form, text: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <aside className="xl:row-span-2">
+          <div className="xl:sticky xl:top-6">
+            <div className="mb-2 text-center text-sm font-medium text-muted-foreground">
+              Cüzdan önizlemesi
+            </div>
+            <WalletPreview
+              logoSrc={merchant?.logo_url || walletcoLogo}
+              businessName={merchant?.name || "İşletme Adı"}
+              primary={HEX.test(form.primary) ? form.primary : "#3b2415"}
+              secondary={HEX.test(form.secondary) ? form.secondary : "#d6803a"}
+              textColor={HEX.test(form.text) ? form.text : "#ffffff"}
+              threshold={form.threshold}
+              qrSrc={walletcoQr}
+              stripSrc={
+                specialProgramId
+                  ? specialProgramStripUrl(specialProgramId, form.threshold)
+                  : null
+              }
+            />
+          </div>
+        </aside>
+
+        <div className="flex justify-end gap-3 xl:col-start-1">
           <Button variant="outline" asChild>
             <Link to="/dashboard/programs">İptal</Link>
           </Button>
           <Button onClick={handleSave} disabled={saving}>
-            {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            {saving ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4" />
+            )}
             Kaydet
           </Button>
         </div>

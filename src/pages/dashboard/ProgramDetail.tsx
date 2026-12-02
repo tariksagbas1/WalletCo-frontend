@@ -326,7 +326,7 @@ export default function ProgramDetail() {
         </TabsContent>
 
         <TabsContent value="qr" className="mt-6">
-          <div className="grid gap-6 md:grid-cols-2">
+          <div className="max-w-xl">
             <Card>
               <CardHeader>
                 <CardTitle>Katılım QR kodu</CardTitle>
@@ -356,24 +356,6 @@ export default function ProgramDetail() {
                     <Copy className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   </button>
                 </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Yazdırılabilir poster</CardTitle>
-                <CardDescription>Tezgahın üstüne koy, müşterin telefonuyla tarasın.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm text-muted-foreground">
-                <p>A4 boyutunda, marka renginle hazır PDF. Yerel kırtasiyede bastırabilirsin.</p>
-                <ul className="ml-4 list-disc space-y-1">
-                  <li>Marka rengi başlıkta</li>
-                  <li>Büyük tarama QR'ı</li>
-                  <li>"Telefonunla tara" yönlendirmesi</li>
-                </ul>
-                <Button onClick={downloadPoster} className="w-full">
-                  <FileText className="h-4 w-4" /> Posteri indir
-                </Button>
               </CardContent>
             </Card>
           </div>

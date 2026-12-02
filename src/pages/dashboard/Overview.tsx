@@ -6,8 +6,6 @@ import { Button } from "@/components/ui/button";
 import { Users, Stamp, Gift, TrendingUp, Loader2 } from "lucide-react";
 import { KpiCard } from "@/components/analytics/KpiCard";
 import { TimeSeriesChart, TimeSeriesPoint } from "@/components/analytics/TimeSeriesChart";
-import { LocationBars } from "@/components/analytics/LocationBars";
-import { RetentionGrid, CohortRow } from "@/components/analytics/RetentionGrid";
 import {
   Period,
   bucketByWeek,
@@ -15,7 +13,6 @@ import {
   pctDelta,
   periodStart,
   previousPeriodStart,
-  startOfWeek,
 } from "@/lib/analytics";
 
 export default function Overview() {
@@ -24,17 +21,16 @@ export default function Overview() {
   const [loading, setLoading] = useState(true);
 
   const [customers, setCustomers] = useState<{ id: string; created_at: string }[]>([]);
-  const [stamps, setStamps] = useState<{ customer_id: string; created_at: string; location_id: string | null }[]>([]);
+  const [stamps, setStamps] = useState<{ customer_id: string; created_at: string }[]>([]);
   const [redemptions, setRedemptions] = useState<{ created_at: string }[]>([]);
   const [unlockedCount, setUnlockedCount] = useState(0);
-  const [locations, setLocations] = useState<{ id: string; name: string }[]>([]);
 
   useEffect(() => {
     if (!merchant) return;
     setLoading(true);
     const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
     (async () => {
-      const [cs, ss, rs, rw, locs] = await Promise.all([
+      const [cs, ss, rs, rw] = await Promise.all([
         supabase
           .from("customers")
           .select("id, created_at")
@@ -43,7 +39,7 @@ export default function Overview() {
           .limit(1000),
         supabase
           .from("stamp_events")
-          .select("customer_id, created_at, location_id")
+          .select("customer_id, created_at")
           .eq("merchant_id", merchant.id)
           .gte("created_at", since)
           .gt("delta", 0)
@@ -60,13 +56,11 @@ export default function Overview() {
           .from("reward_state")
           .select("id", { count: "exact", head: true })
           .in("state", ["unlocked", "redeemed"]),
-        supabase.from("locations").select("id, name").eq("merchant_id", merchant.id),
       ]);
       setCustomers(cs.data ?? []);
       setStamps(ss.data ?? []);
       setRedemptions(rs.data ?? []);
       setUnlockedCount(rw.count ?? 0);
-      setLocations(locs.data ?? []);
       setLoading(false);
     })();
   }, [merchant]);
@@ -123,62 +117,6 @@ export default function Overview() {
       members: memberBuckets.get(iso)!.length,
       stamps: stampBuckets.get(iso)?.length ?? 0,
     }));
-  }, [customers, stamps]);
-
-  const locationRows = useMemo(() => {
-    const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
-    const counts = new Map<string, number>();
-    for (const s of stamps) {
-      if (!s.location_id) continue;
-      if (new Date(s.created_at).getTime() < cutoff) continue;
-      counts.set(s.location_id, (counts.get(s.location_id) ?? 0) + 1);
-    }
-    const nameMap = new Map(locations.map((l) => [l.id, l.name]));
-    return Array.from(counts.entries())
-      .map(([id, value]) => ({ name: nameMap.get(id) ?? "Bilinmeyen", value }))
-      .sort((a, b) => b.value - a.value)
-      .slice(0, 5);
-  }, [stamps, locations]);
-
-  const cohorts: CohortRow[] = useMemo(() => {
-    const weeks = 8;
-    const start = startOfWeek(new Date(Date.now() - (weeks - 1) * 7 * 24 * 60 * 60 * 1000));
-    const stampsByCustomer = new Map<string, number[]>();
-    for (const s of stamps) {
-      const arr = stampsByCustomer.get(s.customer_id) ?? [];
-      arr.push(new Date(s.created_at).getTime());
-      stampsByCustomer.set(s.customer_id, arr);
-    }
-    const out: CohortRow[] = [];
-    for (let i = 0; i < weeks; i++) {
-      const wStart = new Date(start);
-      wStart.setDate(wStart.getDate() + i * 7);
-      const wEnd = new Date(wStart);
-      wEnd.setDate(wEnd.getDate() + 7);
-      const cohort = customers.filter((c) => {
-        const t = new Date(c.created_at).getTime();
-        return t >= wStart.getTime() && t < wEnd.getTime();
-      });
-      if (cohort.length === 0) {
-        out.push({ weekLabel: formatWeekLabel(wStart), size: 0, d7: 0, d30: 0 });
-        continue;
-      }
-      let d7 = 0;
-      let d30 = 0;
-      for (const c of cohort) {
-        const signup = new Date(c.created_at).getTime();
-        const visits = stampsByCustomer.get(c.id) ?? [];
-        if (visits.some((t) => t > signup && t <= signup + 7 * 86400_000)) d7++;
-        if (visits.some((t) => t > signup && t <= signup + 30 * 86400_000)) d30++;
-      }
-      out.push({
-        weekLabel: formatWeekLabel(wStart),
-        size: cohort.length,
-        d7: d7 / cohort.length,
-        d30: d30 / cohort.length,
-      });
-    }
-    return out;
   }, [customers, stamps]);
 
   const periodLabel = period === 7 ? "7g" : period === 30 ? "30g" : "90g";
@@ -239,40 +177,20 @@ export default function Overview() {
             />
           </div>
 
-          <div className="mt-8 grid gap-6 lg:grid-cols-3">
-            <Card className="shadow-[var(--shadow-card)] lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Son 12 hafta</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <TimeSeriesChart data={series} />
-                <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-primary" /> Damga
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-accent" /> Yeni üye
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-[var(--shadow-card)]">
-              <CardHeader>
-                <CardTitle>Şube performansı</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <LocationBars rows={locationRows} />
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card className="mt-6 shadow-[var(--shadow-card)]">
+          <Card className="mt-8 shadow-[var(--shadow-card)]">
             <CardHeader>
-              <CardTitle>Geri dönüş kohort (D7 / D30)</CardTitle>
+              <CardTitle>Son 12 hafta</CardTitle>
             </CardHeader>
             <CardContent>
-              <RetentionGrid rows={cohorts} />
+              <TimeSeriesChart data={series} />
+              <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-primary" /> Damga
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-accent" /> Yeni üye
+                </span>
+              </div>
             </CardContent>
           </Card>
         </>
