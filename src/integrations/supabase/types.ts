@@ -961,6 +961,7 @@ export type Database = {
           brand_secondary_color: string | null
           brand_text_color: string | null
           hide_business_name: boolean
+          join_title_color: string | null
           wallet_logo_url: string | null
           created_at: string
           created_by: string | null
@@ -982,6 +983,7 @@ export type Database = {
           brand_secondary_color?: string | null
           brand_text_color?: string | null
           hide_business_name?: boolean
+          join_title_color?: string | null
           wallet_logo_url?: string | null
           created_at?: string
           created_by?: string | null
@@ -1003,6 +1005,7 @@ export type Database = {
           brand_secondary_color?: string | null
           brand_text_color?: string | null
           hide_business_name?: boolean
+          join_title_color?: string | null
           wallet_logo_url?: string | null
           created_at?: string
           created_by?: string | null

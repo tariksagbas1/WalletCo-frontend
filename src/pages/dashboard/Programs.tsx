@@ -12,6 +12,7 @@ interface Program {
   status: "draft" | "published" | "archived";
   description: string | null;
   brand_primary_color: string | null;
+  brand_text_color: string | null;
   created_at: string;
 }
 
@@ -27,7 +28,7 @@ export default function Programs() {
     (async () => {
       const { data } = await supabase
         .from("programs")
-        .select("id,name,status,description,brand_primary_color,created_at")
+        .select("id,name,status,description,brand_primary_color,brand_text_color,created_at")
         .eq("merchant_id", merchant.id)
         .order("created_at", { ascending: false });
       setPrograms((data as Program[]) ?? []);
@@ -76,7 +77,10 @@ export default function Programs() {
                 <CardContent className="flex items-start gap-4 p-6">
                   <div
                     className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg"
-                    style={{ backgroundColor: p.brand_primary_color || "hsl(var(--primary))", color: "white" }}
+                    style={{
+                      backgroundColor: p.brand_primary_color || "hsl(var(--primary))",
+                      color: p.brand_text_color || "white",
+                    }}
                   >
                     <Stamp className="h-5 w-5" />
                   </div>

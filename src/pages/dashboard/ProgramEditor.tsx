@@ -24,6 +24,7 @@ import {
   specialProgramStripUrl,
 } from "@/components/programs/WalletPreview";
 import { WalletLogoField } from "@/components/programs/WalletLogoField";
+import { JoinTitleColorField } from "@/components/programs/JoinTitleColorField";
 
 const slugify = (s: string) =>
   s
@@ -50,6 +51,9 @@ const schema = z.object({
     .string()
     .regex(/^#[0-9a-fA-F]{6}$/, "Geçerli bir HEX renk girin"),
   text: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli bir HEX renk girin"),
+  join_title: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Geçerli bir HEX renk girin"),
 });
 
 export default function ProgramEditor() {
@@ -72,6 +76,7 @@ export default function ProgramEditor() {
     secondary: "#d6803a",
     text: "#ffffff",
     hide_business_name: false,
+    join_title: "#ffffff",
   });
   // Saved wide logo URL, and a newly picked file that is uploaded on save.
   const [walletLogoUrl, setWalletLogoUrl] = useState<string | null>(null);
@@ -102,6 +107,7 @@ export default function ProgramEditor() {
             secondary: prog.brand_secondary_color ?? "#d6803a",
             text: prog.brand_text_color ?? "#ffffff",
             hide_business_name: prog.hide_business_name ?? false,
+            join_title: prog.join_title_color ?? "#ffffff",
           });
           setWalletLogoUrl(prog.wallet_logo_url ?? null);
           setSpecialProgramId((prog as any).special_program_id ?? null);
@@ -157,6 +163,7 @@ export default function ProgramEditor() {
         brand_text_color: form.text,
         wallet_logo_url: savedWalletLogoUrl,
         hide_business_name: form.hide_business_name,
+        join_title_color: form.join_title,
       };
       if (slug) programPayload.slug = slug;
 
@@ -452,6 +459,24 @@ export default function ProgramEditor() {
                 onHideNameChange={(v) =>
                   setForm({ ...form, hide_business_name: v })
                 }
+              />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Üyelik sayfası</CardTitle>
+              <CardDescription>
+                Müşterilerin QR kodu okutunca açtığı kayıt sayfası.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <JoinTitleColorField
+                value={form.join_title}
+                onChange={(v) => setForm({ ...form, join_title: v })}
+                primary={form.primary}
+                businessName={merchant?.name || "İşletme Adı"}
+                programName={form.name || "Program adı"}
               />
             </CardContent>
           </Card>

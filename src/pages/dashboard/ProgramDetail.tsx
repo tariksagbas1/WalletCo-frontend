@@ -4,7 +4,6 @@ import { QRCodeCanvas } from "qrcode.react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/hooks/use-toast";
 import {
   ArrowLeft,
@@ -16,12 +15,12 @@ import {
   CheckCircle2,
   Archive,
   Send,
-  FileText,
 } from "lucide-react";
 import { FunnelChart } from "@/components/analytics/FunnelChart";
-import { generatePosterPdf } from "@/components/programs/PosterPdf";
+import { WalletPreview, specialProgramStripUrl } from "@/components/programs/WalletPreview";
+import walletcoLogo from "@/assets/walletco-logo.png";
+import walletcoQr from "@/assets/walletco-qr.png";
 import { absoluteAppUrl } from "@/lib/appUrl";
-import { useAuth } from "@/contexts/AuthContext";
 
 interface Program {
   id: string;
@@ -31,13 +30,16 @@ interface Program {
   status: "draft" | "published" | "archived";
   brand_primary_color: string | null;
   brand_secondary_color: string | null;
-  merchants: { slug: string; name: string };
+  brand_text_color: string | null;
+  wallet_logo_url: string | null;
+  hide_business_name: boolean | null;
+  special_program_id: string | null;
+  merchants: { slug: string; name: string; logo_url: string | null };
   program_rules: { rule_json: any }[];
 }
 
 export default function ProgramDetail() {
   const { id } = useParams<{ id: string }>();
-  const { merchant } = useAuth();
   const [program, setProgram] = useState<Program | null>(null);
   const [loading, setLoading] = useState(true);
   const [memberCount, setMemberCount] = useState(0);
@@ -53,7 +55,7 @@ export default function ProgramDetail() {
     if (!id) return;
     const { data } = await supabase
       .from("programs")
-      .select("*, merchants:merchant_id(slug, name), program_rules(rule_json)")
+      .select("*, merchants:merchant_id(slug, name, logo_url), program_rules(rule_json)")
       .eq("id", id)
       .maybeSingle();
     setProgram(data as any);
@@ -144,6 +146,7 @@ export default function ProgramDetail() {
 
   const joinUrl = absoluteAppUrl(`/join/${program.merchants.slug}/${program.slug}`);
   const rule = program.program_rules?.[0]?.rule_json ?? {};
+  const previewThreshold = Number(rule.threshold ?? 10);
 
   const downloadQR = () => {
     const canvas = document.getElementById("qr-canvas") as HTMLCanvasElement;
@@ -181,22 +184,8 @@ export default function ProgramDetail() {
     }
   };
 
-  const downloadPoster = () => {
-    const canvas = document.getElementById("qr-canvas") as HTMLCanvasElement;
-    if (!canvas) return;
-    const qrDataUrl = canvas.toDataURL("image/png");
-    const doc = generatePosterPdf({
-      programName: program.name,
-      merchantName: program.merchants.name ?? merchant?.name ?? "",
-      joinUrl,
-      qrDataUrl,
-      primaryColor: program.brand_primary_color,
-    });
-    doc.save(`poster-${program.slug}.pdf`);
-  };
-
   return (
-    <div className="container max-w-5xl px-4 py-8 md:py-12">
+    <div className="container max-w-6xl px-4 py-8 md:py-12">
       <Button variant="ghost" size="sm" asChild className="mb-4">
         <Link to="/dashboard/programs">
           <ArrowLeft className="h-4 w-4" /> Programlar
@@ -207,7 +196,10 @@ export default function ProgramDetail() {
         <div className="flex items-center gap-4">
           <div
             className="flex h-14 w-14 items-center justify-center rounded-xl"
-            style={{ backgroundColor: program.brand_primary_color ?? "hsl(var(--primary))", color: "white" }}
+            style={{
+              backgroundColor: program.brand_primary_color ?? "hsl(var(--primary))",
+              color: program.brand_text_color ?? "white",
+            }}
           >
             <Stamp className="h-6 w-6" />
           </div>
@@ -247,14 +239,8 @@ export default function ProgramDetail() {
         </div>
       </div>
 
-      <Tabs defaultValue="overview">
-        <TabsList>
-          <TabsTrigger value="overview">Genel</TabsTrigger>
-          <TabsTrigger value="analytics">Analitik</TabsTrigger>
-          <TabsTrigger value="qr">QR & Poster</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="overview" className="mt-6">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px] xl:gap-8">
+        <div className="space-y-6">
           <div className="grid gap-6 md:grid-cols-2">
             <Card>
               <CardHeader>
@@ -290,9 +276,7 @@ export default function ProgramDetail() {
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
 
-        <TabsContent value="analytics" className="mt-6">
           <div className="grid gap-6 md:grid-cols-3">
             <Card className="md:col-span-2">
               <CardHeader>
@@ -323,9 +307,7 @@ export default function ProgramDetail() {
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
 
-        <TabsContent value="qr" className="mt-6">
           <div className="max-w-xl">
             <Card>
               <CardHeader>
@@ -336,14 +318,9 @@ export default function ProgramDetail() {
                 <div className="flex justify-center rounded-lg border border-border bg-white p-4">
                   <QRCodeCanvas id="qr-canvas" value={joinUrl} size={220} level="M" />
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant="outline" onClick={downloadQR}>
-                    <Download className="h-4 w-4" /> QR
-                  </Button>
-                  <Button onClick={downloadPoster}>
-                    <FileText className="h-4 w-4" /> Poster (A4)
-                  </Button>
-                </div>
+                <Button variant="outline" className="w-full" onClick={downloadQR}>
+                  <Download className="h-4 w-4" /> QR kodunu indir
+                </Button>
                 <div className="space-y-1">
                   <div className="text-xs font-medium text-muted-foreground">Katılım linki</div>
                   <button
@@ -359,8 +336,30 @@ export default function ProgramDetail() {
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
-      </Tabs>
+        </div>
+
+        <aside className="order-first xl:order-none">
+          <div className="xl:sticky xl:top-6">
+            <div className="mb-2 text-center text-sm font-medium text-muted-foreground">Cüzdan önizlemesi</div>
+            <WalletPreview
+              logoSrc={program.merchants.logo_url || walletcoLogo}
+              wideLogoSrc={program.wallet_logo_url}
+              hideName={program.hide_business_name ?? false}
+              businessName={program.merchants.name}
+              primary={program.brand_primary_color ?? "#3b2415"}
+              secondary={program.brand_secondary_color ?? "#d6803a"}
+              textColor={program.brand_text_color ?? "#ffffff"}
+              threshold={previewThreshold}
+              qrSrc={walletcoQr}
+              stripSrc={
+                program.special_program_id
+                  ? specialProgramStripUrl(program.special_program_id, previewThreshold)
+                  : null
+              }
+            />
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

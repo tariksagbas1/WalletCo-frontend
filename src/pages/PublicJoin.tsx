@@ -16,6 +16,7 @@ interface ProgramInfo {
   name: string;
   description: string | null;
   brand_primary_color: string | null;
+  join_title_color: string | null;
   terms_text: string | null;
   rule: { threshold?: number; reward_label?: string };
   merchant: { name: string; slug: string; logo_url: string | null };
@@ -115,6 +116,7 @@ export default function PublicJoin() {
           name: data.program.name,
           description: data.program.description,
           brand_primary_color: data.program.brand_primary_color,
+          join_title_color: data.program.join_title_color ?? null,
           terms_text: data.program.terms_text,
           rule: data.program.rule ?? {},
           merchant: {
@@ -254,6 +256,8 @@ export default function PublicJoin() {
   }
 
   const brand = program.brand_primary_color ?? "hsl(var(--primary))";
+  // Shared colour of the business and program name in the header.
+  const titleColor = program.join_title_color ?? "#ffffff";
   const threshold = program.rule.threshold ?? 10;
   const rewardLabel = program.rule.reward_label ?? "Ödül";
   const showAppleWalletButton = isIOSDevice();
@@ -347,8 +351,12 @@ export default function PublicJoin() {
         style={{ background: `linear-gradient(180deg, ${brand}, transparent)` }}
       >
         <MerchantLogo logoUrl={program.merchant.logo_url} brand={brand} />
-        <h1 className="mt-6 text-2xl font-semibold tracking-tight text-white">{program.merchant.name}</h1>
-        <p className="mt-1 text-base text-white/85">{program.name}</p>
+        <h1 className="mt-6 text-2xl font-semibold tracking-tight" style={{ color: titleColor }}>
+          {program.merchant.name}
+        </h1>
+        <p className="mt-1 text-base" style={{ color: titleColor }}>
+          {program.name}
+        </p>
       </div>
 
       <div className="flex flex-1 flex-col px-6 pb-10">

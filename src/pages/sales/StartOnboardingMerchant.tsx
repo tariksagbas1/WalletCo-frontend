@@ -15,6 +15,7 @@ import walletcoLogo from "@/assets/walletco-logo.png";
 import walletcoQr from "@/assets/walletco-qr.png";
 import { WalletPreview, specialProgramStripUrl } from "@/components/programs/WalletPreview";
 import { WalletLogoField } from "@/components/programs/WalletLogoField";
+import { JoinTitleColorField } from "@/components/programs/JoinTitleColorField";
 
 const MAX_LOGO_BYTES = 1 * 1024 * 1024; // 1 MB
 
@@ -38,6 +39,7 @@ const programSchema = z.object({
   primary: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli birincil renk girin"),
   secondary: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli ikincil renk girin"),
   text: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli yazı rengi girin"),
+  join_title: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Geçerli üyelik sayfası başlık rengi girin"),
 });
 
 interface StaffRow {
@@ -93,6 +95,7 @@ export default function StartOnboardingMerchant() {
     secondary: "#d6803a",
     text: "#ffffff",
     hide_business_name: false,
+    join_title: "#ffffff",
   });
   const [walletLogoFile, setWalletLogoFile] = useState<File | null>(null);
   const [walletLogoPreview, setWalletLogoPreview] = useState<string | null>(null);
@@ -224,6 +227,7 @@ export default function StartOnboardingMerchant() {
           secondary_color: program.secondary,
           text_color: program.text,
           hide_business_name: program.hide_business_name,
+          join_title_color: program.join_title,
           special_program_id: specialProgramId === "none" ? null : specialProgramId,
         },
         logo,
@@ -427,6 +431,19 @@ export default function StartOnboardingMerchant() {
             hideName={program.hide_business_name}
             onHideNameChange={(v) => setProgram({ ...program, hide_business_name: v })}
           />
+          <div className="space-y-3 rounded-lg border border-border p-3">
+            <div>
+              <div className="text-sm font-medium">Üyelik sayfası</div>
+              <div className="text-xs text-muted-foreground">Müşterilerin QR kodu okutunca açtığı kayıt sayfası.</div>
+            </div>
+            <JoinTitleColorField
+              value={program.join_title}
+              onChange={(v) => setProgram({ ...program, join_title: v })}
+              primary={program.primary}
+              businessName={name || "İşletme Adı"}
+              programName={program.name || "Program adı"}
+            />
+          </div>
           <div className="flex items-center justify-between rounded-lg border border-border p-3">
             <div>
               <div className="text-sm font-medium">Ödül sonrası sıfırla</div>
