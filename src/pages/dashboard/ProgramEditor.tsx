@@ -23,6 +23,7 @@ import {
   WalletPreview,
   specialProgramStripUrl,
 } from "@/components/programs/WalletPreview";
+import { WalletLogoField } from "@/components/programs/WalletLogoField";
 
 const slugify = (s: string) =>
   s
@@ -70,7 +71,14 @@ export default function ProgramEditor() {
     primary: "#3b2415",
     secondary: "#d6803a",
     text: "#ffffff",
+    hide_business_name: false,
   });
+  // Saved wide logo URL, and a newly picked file that is uploaded on save.
+  const [walletLogoUrl, setWalletLogoUrl] = useState<string | null>(null);
+  const [walletLogoFile, setWalletLogoFile] = useState<File | null>(null);
+  const [walletLogoPreview, setWalletLogoPreview] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!merchant) return;
@@ -93,7 +101,9 @@ export default function ProgramEditor() {
             primary: prog.brand_primary_color ?? "#3b2415",
             secondary: prog.brand_secondary_color ?? "#d6803a",
             text: prog.brand_text_color ?? "#ffffff",
+            hide_business_name: prog.hide_business_name ?? false,
           });
+          setWalletLogoUrl(prog.wallet_logo_url ?? null);
           setSpecialProgramId((prog as any).special_program_id ?? null);
         }
         setLoading(false);
@@ -119,6 +129,23 @@ export default function ProgramEditor() {
         ? `${baseSlug}-${Math.random().toString(36).slice(2, 6)}`
         : undefined;
 
+      let savedWalletLogoUrl = walletLogoUrl;
+      if (walletLogoFile) {
+        const ext = walletLogoFile.name.split(".").pop()?.toLowerCase() || "png";
+        const path = `${merchant.id}/wallet-logo-${Date.now()}.${ext}`;
+        const { error: upErr } = await supabase.storage
+          .from("brand-assets")
+          .upload(path, walletLogoFile, {
+            cacheControl: "3600",
+            upsert: false,
+            contentType: walletLogoFile.type,
+          });
+        if (upErr) throw upErr;
+        savedWalletLogoUrl = supabase.storage
+          .from("brand-assets")
+          .getPublicUrl(path).data.publicUrl;
+      }
+
       const programPayload: any = {
         merchant_id: merchant.id,
         name: form.name,
@@ -128,6 +155,8 @@ export default function ProgramEditor() {
         brand_primary_color: form.primary,
         brand_secondary_color: form.secondary,
         brand_text_color: form.text,
+        wallet_logo_url: savedWalletLogoUrl,
+        hide_business_name: form.hide_business_name,
       };
       if (slug) programPayload.slug = slug;
 
@@ -402,6 +431,30 @@ export default function ProgramEditor() {
               </div>
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Cüzdan logosu</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <WalletLogoField
+                previewSrc={walletLogoPreview || walletLogoUrl}
+                onPick={(file) => {
+                  setWalletLogoFile(file);
+                  setWalletLogoPreview(URL.createObjectURL(file));
+                }}
+                onRemove={() => {
+                  setWalletLogoFile(null);
+                  setWalletLogoPreview(null);
+                  setWalletLogoUrl(null);
+                }}
+                hideName={form.hide_business_name}
+                onHideNameChange={(v) =>
+                  setForm({ ...form, hide_business_name: v })
+                }
+              />
+            </CardContent>
+          </Card>
         </div>
 
         <aside className="xl:row-span-2">
@@ -411,6 +464,8 @@ export default function ProgramEditor() {
             </div>
             <WalletPreview
               logoSrc={merchant?.logo_url || walletcoLogo}
+              wideLogoSrc={walletLogoPreview || walletLogoUrl}
+              hideName={form.hide_business_name}
               businessName={merchant?.name || "İşletme Adı"}
               primary={HEX.test(form.primary) ? form.primary : "#3b2415"}
               secondary={HEX.test(form.secondary) ? form.secondary : "#d6803a"}

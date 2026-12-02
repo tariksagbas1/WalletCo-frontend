@@ -14,6 +14,7 @@ import { Loader2, Plus, Trash2, Upload, Store, Users, Stamp } from "lucide-react
 import walletcoLogo from "@/assets/walletco-logo.png";
 import walletcoQr from "@/assets/walletco-qr.png";
 import { WalletPreview, specialProgramStripUrl } from "@/components/programs/WalletPreview";
+import { WalletLogoField } from "@/components/programs/WalletLogoField";
 
 const MAX_LOGO_BYTES = 1 * 1024 * 1024; // 1 MB
 
@@ -91,7 +92,10 @@ export default function StartOnboardingMerchant() {
     primary: "#3b2415",
     secondary: "#d6803a",
     text: "#ffffff",
+    hide_business_name: false,
   });
+  const [walletLogoFile, setWalletLogoFile] = useState<File | null>(null);
+  const [walletLogoPreview, setWalletLogoPreview] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
 
@@ -194,6 +198,15 @@ export default function StartOnboardingMerchant() {
         };
       }
 
+      let walletLogo: { base64: string; content_type: string; filename: string } | null = null;
+      if (walletLogoFile) {
+        walletLogo = {
+          base64: await fileToBase64(walletLogoFile),
+          content_type: walletLogoFile.type || "image/png",
+          filename: walletLogoFile.name,
+        };
+      }
+
       const payload = {
         merchant: { name: name.trim(), legal_name: legalName.trim() || null },
         account: { email: email.trim(), password },
@@ -210,9 +223,11 @@ export default function StartOnboardingMerchant() {
           primary_color: program.primary,
           secondary_color: program.secondary,
           text_color: program.text,
+          hide_business_name: program.hide_business_name,
           special_program_id: specialProgramId === "none" ? null : specialProgramId,
         },
         logo,
+        wallet_logo: walletLogo,
       };
 
       const { data, error } = await supabase.functions.invoke("sales-onboard-merchant", { body: payload });
@@ -399,6 +414,19 @@ export default function StartOnboardingMerchant() {
               </div>
             </div>
           </div>
+          <WalletLogoField
+            previewSrc={walletLogoPreview}
+            onPick={(file) => {
+              setWalletLogoFile(file);
+              setWalletLogoPreview(URL.createObjectURL(file));
+            }}
+            onRemove={() => {
+              setWalletLogoFile(null);
+              setWalletLogoPreview(null);
+            }}
+            hideName={program.hide_business_name}
+            onHideNameChange={(v) => setProgram({ ...program, hide_business_name: v })}
+          />
           <div className="flex items-center justify-between rounded-lg border border-border p-3">
             <div>
               <div className="text-sm font-medium">Ödül sonrası sıfırla</div>
@@ -414,6 +442,8 @@ export default function StartOnboardingMerchant() {
         <div className="mb-2 text-center text-sm font-medium text-muted-foreground">Cüzdan önizlemesi</div>
         <WalletPreview
           logoSrc={logoPreview || walletcoLogo}
+          wideLogoSrc={walletLogoPreview}
+          hideName={program.hide_business_name}
           businessName={name || "İşletme Adı"}
           primary={program.primary}
           secondary={program.secondary}

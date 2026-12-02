@@ -17,6 +17,8 @@ export function specialProgramStripUrl(specialProgramId: string, threshold: numb
 
 export function WalletPreview({
   logoSrc,
+  wideLogoSrc = null,
+  hideName = false,
   businessName,
   primary,
   secondary,
@@ -26,6 +28,10 @@ export function WalletPreview({
   stripSrc,
 }: {
   logoSrc: string;
+  /** Wide wallet logo; when set it replaces the square logo and takes up to half the width. */
+  wideLogoSrc?: string | null;
+  /** Hide the business name next to the logo. */
+  hideName?: boolean;
   businessName: string;
   primary: string;
   secondary: string;
@@ -45,13 +51,19 @@ export function WalletPreview({
       className="mx-auto flex aspect-[3/4] w-full max-w-[320px] flex-col rounded-3xl p-5 shadow-lg"
       style={{ backgroundColor: primary }}
     >
-      <div className="flex items-center gap-3">
-        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl bg-white/95">
-          <img src={logoSrc} alt="" className="h-full w-full object-contain" />
-        </div>
-        <div className="min-w-0 truncate text-base font-semibold" style={{ color: textColor }}>
-          {businessName}
-        </div>
+      <div className="flex h-11 items-center gap-3">
+        {wideLogoSrc ? (
+          <img src={wideLogoSrc} alt="" className="h-full max-w-[50%] shrink-0 object-contain object-left" />
+        ) : (
+          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-xl bg-white/95">
+            <img src={logoSrc} alt="" className="h-full w-full object-contain" />
+          </div>
+        )}
+        {!hideName && (
+          <div className="min-w-0 truncate text-base font-semibold" style={{ color: textColor }}>
+            {businessName}
+          </div>
+        )}
       </div>
 
       {/* Loyalty strip image for the selected special program (empty when none). */}
